@@ -1,0 +1,18 @@
+[Unit]
+Description=home-llm-proxy TLS front (nginx -> local inference server)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=home-llm-proxy
+Group=home-llm-proxy
+RuntimeDirectory=home-llm-tls
+ExecStartPre=/usr/bin/nginx -t -q -e stderr -c /etc/home-llm-proxy/nginx.conf
+ExecStart=/usr/bin/nginx -e stderr -c /etc/home-llm-proxy/nginx.conf -g "daemon off;"
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

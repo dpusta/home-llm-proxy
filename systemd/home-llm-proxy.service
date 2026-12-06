@@ -1,0 +1,21 @@
+[Unit]
+Description=home-llm-proxy reverse SSH and allowlist watchdog
+After=network-online.target
+Wants=network-online.target home-llm-tls.service
+
+[Service]
+Type=simple
+User=home-llm-proxy
+Group=home-llm-proxy
+Environment=HOME=/home/home-llm-proxy
+EnvironmentFile=-/etc/home-llm-proxy/server.env
+WorkingDirectory=/opt/home-llm-proxy
+ExecStart=/opt/home-llm-proxy/scripts/server-agent.sh
+Restart=always
+RestartSec=5
+TimeoutStopSec=5
+KillMode=control-group
+SendSIGKILL=yes
+
+[Install]
+WantedBy=multi-user.target

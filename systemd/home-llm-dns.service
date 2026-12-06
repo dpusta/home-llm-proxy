@@ -1,0 +1,9 @@
+[Unit]
+Description=home-llm-proxy Route 53 A-record updater
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/home-llm-proxy/aws.env
+ExecStart=/usr/local/sbin/home-llm-update-dns.sh

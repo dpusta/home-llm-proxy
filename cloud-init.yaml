@@ -1,0 +1,57 @@
+#cloud-config
+package_update: true
+packages:
+  - ca-certificates
+
+write_files:
+  - path: /etc/ssh/sshd_config.d/99-home-llm-proxy.conf
+    permissions: "0644"
+    content: |
+      AllowTcpForwarding yes
+      GatewayPorts clientspecified
+      ClientAliveInterval 30
+      ClientAliveCountMax 3
+
+  - path: /etc/systemd/system/home-llm-dns.service
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=home-llm-proxy Route 53 A-record updater
+      After=network-online.target
+      Wants=network-online.target
+
+      [Service]
+      Type=oneshot
+      EnvironmentFile=-/etc/home-llm-proxy/aws.env
+      ExecStart=/usr/local/sbin/home-llm-update-dns.sh
+
+  - path: /etc/systemd/system/home-llm-dns.timer
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=Publish Oracle public IP to Route 53 every 5 minutes
+
+      [Timer]
+      OnBootSec=15s
+      OnUnitActiveSec=5min
+      AccuracySec=30s
+      Persistent=true
+      Unit=home-llm-dns.service
+
+      [Install]
+      WantedBy=timers.target
+
+  - path: /etc/apt/apt.conf.d/52home-llm-proxy-auto-reboot
+    permissions: "0644"
+    content: |
+      Unattended-Upgrade::Automatic-Reboot "true";
+      Unattended-Upgrade::Automatic-Reboot-WithUsers "true";
+      Unattended-Upgrade::Automatic-Reboot-Time "01:30";
+
+runcmd:
+  - systemctl reload ssh || systemctl reload sshd || true
+  - iptables -I INPUT -p tcp --dport ${proxy_port} -m comment --comment home-llm-proxy -j ACCEPT || true
+  - netfilter-persistent save || iptables-save > /etc/iptables/rules.v4 || true
+  - mkdir -p /etc/home-llm-proxy && chmod 700 /etc/home-llm-proxy
+  - systemctl daemon-reload
+  - systemctl enable --now home-llm-dns.timer || true

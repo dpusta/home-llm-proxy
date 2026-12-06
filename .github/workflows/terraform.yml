@@ -1,0 +1,143 @@
+name: terraform
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      replace_instance:
+        description: Recreate the Oracle VM (new public IP)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terraform
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+
+      - name: Write OCI config
+        env:
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_API_KEY: ${{ secrets.OCI_API_KEY }}
+          OCI_REGION: ${{ vars.OCI_REGION || 'eu-frankfurt-1' }}
+        run: |
+          test -n "${OCI_USER_OCID}" && test -n "${OCI_TENANCY_OCID}" && test -n "${OCI_FINGERPRINT}" && test -n "${OCI_API_KEY}"
+          mkdir -p ~/.oci
+          chmod 700 ~/.oci
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          raw = os.environ["OCI_API_KEY"].replace("\r", "").replace("\\n", "\n")
+          lines = []
+          started = False
+          for ln in raw.splitlines():
+              if ln.startswith("-----BEGIN"):
+                  started = True
+              if not started:
+                  continue
+              if ln.strip() in {"OCI_API_KEY", "OCI_FINGERPRINT"}:
+                  break
+              lines.append(ln)
+              if ln.startswith("-----END"):
+                  break
+          if not lines or not lines[0].startswith("-----BEGIN"):
+              raise SystemExit("OCI_API_KEY is not a PEM")
+          if not lines[-1].startswith("-----END"):
+              kind = lines[0].replace("-----BEGIN", "").replace("-----", "").strip()
+              lines.append(f"-----END {kind}-----")
+          path = Path.home() / ".oci" / "key.pem"
+          path.write_text("\n".join(lines) + "\n")
+          print(f"wrote {path} ({len(lines)} pem lines)")
+          PY
+          chmod 600 ~/.oci/key.pem
+          umask 077
+          printf '%s\n' \
+            "[DEFAULT]" \
+            "user=${OCI_USER_OCID}" \
+            "fingerprint=${OCI_FINGERPRINT}" \
+            "tenancy=${OCI_TENANCY_OCID}" \
+            "region=${OCI_REGION}" \
+            "key_file=${HOME}/.oci/key.pem" > ~/.oci/config
+          chmod 600 ~/.oci/config
+
+      - name: Install OCI CLI
+        run: |
+          pip install --user oci-cli
+          echo "${HOME}/.local/bin" >> "${GITHUB_PATH}"
+
+      - name: Pull remote state
+        env:
+          OCI_CLI_SUPPRESS_FILE_PERMISSIONS_WARNING: "True"
+          OCI_STATE_NAMESPACE: ${{ vars.OCI_STATE_NAMESPACE }}
+          OCI_STATE_BUCKET: ${{ vars.OCI_STATE_BUCKET }}
+        run: ./scripts/state-pull.sh
+
+      - name: Write instance SSH key
+        env:
+          OCI_INSTANCE_PRIV_KEY: ${{ secrets.OCI_INSTANCE_PRIV_KEY }}
+          OCI_INSTANCE_PUB_KEY: ${{ secrets.OCI_INSTANCE_PUB_KEY }}
+        run: |
+          test -n "${OCI_INSTANCE_PRIV_KEY}" && test -n "${OCI_INSTANCE_PUB_KEY}"
+          chmod +x scripts/gha-write-instance-key.sh
+          ./scripts/gha-write-instance-key.sh
+
+      - name: Terraform apply
+        env:
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_PRIVATE_KEY_PATH: /home/runner/.oci/key.pem
+          TF_VAR_tenancy_ocid: ${{ secrets.OCI_TENANCY_OCID }}
+          TF_VAR_compartment_ocid: ${{ vars.OCI_COMPARTMENT_OCID || '' }}
+          TF_VAR_region: ${{ vars.OCI_REGION || 'eu-frankfurt-1' }}
+          TF_VAR_vcn_ocid: ${{ vars.OCI_VCN_OCID }}
+          TF_VAR_subnet_ocid: ${{ vars.OCI_SUBNET_OCID }}
+          REPLACE_INSTANCE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.replace_instance || false }}
+        run: |
+          test -n "${TF_VAR_ssh_public_key}"
+          test -n "${TF_VAR_vcn_ocid}" && test -n "${TF_VAR_subnet_ocid}"
+          extra=()
+          if [ "${REPLACE_INSTANCE}" = "true" ]; then
+            extra+=(-replace=oci_core_instance.proxy)
+            echo "replacing oci_core_instance.proxy"
+          fi
+          terraform init -input=false
+          terraform apply -input=false -auto-approve -no-color "${extra[@]}"
+
+      - name: Push remote state
+        if: always()
+        env:
+          OCI_CLI_SUPPRESS_FILE_PERMISSIONS_WARNING: "True"
+          OCI_STATE_NAMESPACE: ${{ vars.OCI_STATE_NAMESPACE }}
+          OCI_STATE_BUCKET: ${{ vars.OCI_STATE_BUCKET }}
+        run: |
+          if [ -f terraform.tfstate ]; then
+            ./scripts/state-push.sh
+          fi
+
+      - name: Push Route 53 credentials to the instance
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          PROXY_HOST: ${{ vars.PROXY_HOST }}
+          HOSTED_ZONE_NAME: ${{ vars.HOSTED_ZONE_NAME }}
+          CERTBOT_EMAIL: ${{ vars.CERTBOT_EMAIL || '' }}
+          SL_OCID: ${{ vars.OCI_SECURITY_LIST_OCID || '' }}
+          OCI_CLI_SUPPRESS_FILE_PERMISSIONS_WARNING: "True"
+        run: |
+          test -n "${AWS_ACCESS_KEY_ID}" && test -n "${AWS_SECRET_ACCESS_KEY}"
+          test -n "${PROXY_HOST}" && test -n "${HOSTED_ZONE_NAME}"
+          chmod +x scripts/push-oracle-dns.sh scripts/update-dns.sh
+          ./scripts/push-oracle-dns.sh

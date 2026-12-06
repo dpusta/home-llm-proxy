@@ -1,0 +1,4 @@
+// home-llm-proxy: let unattended-upgrades reboot for kernel/libc updates.
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-WithUsers "true";
+Unattended-Upgrade::Automatic-Reboot-Time "01:30";

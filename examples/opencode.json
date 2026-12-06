@@ -1,0 +1,40 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "home-llm/local-model",
+  "provider": {
+    "home-llm": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Home GPU (via OCI hop)",
+      "options": {
+        "baseURL": "https://llm.example.com:18020/v1",
+        "apiKey": "REPLACE_WITH_YOUR_INFERENCE_API_KEY"
+      },
+      "models": {
+        "local-model": {
+          "name": "Local Model",
+          "limit": {
+            "context": 131072,
+            "output": 32768
+          }
+        }
+      }
+    }
+  },
+  "permissions": [
+    {
+      "action": "*",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "*",
+      "resource": "*.aliyuncs.com*",
+      "effect": "deny"
+    },
+    {
+      "action": "*",
+      "resource": "*/aliyuncs.com*",
+      "effect": "deny"
+    }
+  ]
+}

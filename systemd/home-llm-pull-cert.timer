@@ -1,0 +1,12 @@
+[Unit]
+Description=Pull Let's Encrypt cert from Oracle every 12 hours
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=12h
+AccuracySec=5min
+Persistent=true
+Unit=home-llm-pull-cert.service
+
+[Install]
+WantedBy=timers.target

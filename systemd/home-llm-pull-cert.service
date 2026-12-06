@@ -1,0 +1,13 @@
+[Unit]
+Description=Pull TLS cert from the Oracle hop
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=home-llm-proxy
+Group=home-llm-proxy
+Environment=HOME=/home/home-llm-proxy
+EnvironmentFile=-/etc/home-llm-proxy/server.env
+WorkingDirectory=/opt/home-llm-proxy
+ExecStart=/opt/home-llm-proxy/scripts/pull-cert.sh

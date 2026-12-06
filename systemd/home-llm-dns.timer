@@ -1,0 +1,12 @@
+[Unit]
+Description=Publish Oracle public IP to Route 53 every 5 minutes
+
+[Timer]
+OnBootSec=15s
+OnUnitActiveSec=5min
+AccuracySec=30s
+Persistent=true
+Unit=home-llm-dns.service
+
+[Install]
+WantedBy=timers.target

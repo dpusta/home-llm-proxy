@@ -1,0 +1,11 @@
+[Unit]
+Description=Renew home-llm-proxy Let's Encrypt cert twice daily
+
+[Timer]
+OnCalendar=*-*-* 03:17:00
+OnCalendar=*-*-* 15:17:00
+Persistent=true
+Unit=home-llm-acme.service
+
+[Install]
+WantedBy=timers.target

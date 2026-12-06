@@ -1,0 +1,9 @@
+# Copy to terraform.tfvars for local runs, or set as GitHub Actions
+# repository variables (TF_VAR_*) in .github/workflows/terraform.yml.
+
+tenancy_ocid     = "ocid1.tenancy.oc1..replace_me"
+compartment_ocid = "ocid1.tenancy.oc1..replace_me"
+region           = "eu-frankfurt-1"
+vcn_ocid         = "ocid1.vcn.oc1.eu-frankfurt-1.replace_me"
+subnet_ocid      = "ocid1.subnet.oc1.eu-frankfurt-1.replace_me"
+# proxy_port     = 18020
